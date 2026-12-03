@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseTask Studio — Made with ❤️ by Shailom</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for running JSX directly in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans selection:bg-indigo-500 selection:text-white">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // 8 Built-in Synthesized Ringtones (Web Audio API - No MP3 files needed)
+    const RINGTONES = [
+      { id: 'digital', name: 'Classic Digital Alarm', icon: '⏰', desc: 'Crisp double-beep bedside clock' },
+      { id: 'sunrise', name: 'Gentle Sunrise Chime', icon: '🌅', desc: 'Warm harmonic morning chord' },
+      { id: 'arcade', name: 'Retro 8-Bit Arcade', icon: '🕹️', desc: 'Fast chiptune power-up arpeggio' },
+      { id: 'cosmic', name: 'Cosmic Pulse', icon: '🌌', desc: 'Deep futuristic sci-fi resonance' },
+      { id: 'zen', name: 'Zen Singing Bowl', icon: '🧘', desc: 'Calming Tibetan bell vibration' },
+      { id: 'siren', name: 'Urgent Siren', icon: '🚨', desc: 'High-priority emergency alert sweep' },
+      { id: 'marimba', name: 'Marimba Bounce', icon: '🎶', desc: 'Upbeat wooden mallet melody' },
+      { id: 'lofi', name: 'Lo-Fi Bell Chord', icon: '🎧', desc: 'Mellow electric piano notification' }
+    ];
+
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.interval = null;
+        this.isPlaying = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type, duration, delay = 0, volume = 0.7) {
+        this.init();
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(Math.max(0.05, volume), now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      triggerPattern(id, volume = 0.7) {
+        switch (id) {
+          case 'digital':
+            this.playTone(880, 'square', 0.12, 0, volume);
+            this.playTone(880, 'square', 0.12, 0.18, volume);
+            break;
+          case 'sunrise':
+            [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+              this.playTone(f, 'sine', 0.45, i * 0.14, volume)
+            );
+            break;
+          case 'arcade':
+            [440, 554.37, 659.25, 880, 1108.73, 1318.5].forEach((f, i) =>
+              this.playTone(f, 'square', 0.09, i * 0.08, volume * 0.8)
+            );
+            break;
+          case 'cosmic':
+            this.playTone(220, 'sawtooth', 0.6, 0, volume * 0.6);
+            this.playTone(440, 'sine', 0.5, 0.15, volume);
+            this.playTone(660, 'sine', 0.4, 0.3, volume);
+            break;
+          case 'zen':
+            this.playTone(432, 'sine', 1.1, 0, volume);
+            this.playTone(864, 'sine', 0.8, 0.05, volume * 0.4);
+            break;
+          case 'siren':
+            [600, 950, 600, 950].forEach((f, i) =>
+              this.playTone(f, 'sawtooth', 0.18, i * 0.18, volume)
+            );
+            break;
+          case 'marimba':
+            [587.33, 783.99, 987.77, 1174.66].forEach((f, i) =>
+              this.playTone(f, 'triangle', 0.16, i * 0.12, volume)
+            );
+            break;
+          case 'lofi':
+            [440, 523.25, 659.25, 830.61].forEach((f, i) =>
+              this.playTone(f, 'triangle', 0.5, i * 0.06, volume * 0.7)
+            );
+            break;
+          default:
+            this.playTone(880, 'sine', 0.3, 0, volume);
+        }
+      }
+
+      startLoop(id, volume = 0.7) {
+        this.stop();
+        this.isPlaying = true;
+        this.triggerPattern(id, volume);
+        this.interval = setInterval(() => {
+          if (this.isPlaying) this.triggerPattern(id, volume);
+        }, 1250);
+      }
+
+      stop() {
+        this.isPlaying = false;
+        if (this.interval) clearInterval(this.interval);
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    function App() {
+      const [tasks, setTasks] = useState([
+        {
+          id: 1,
+          title: 'Evening Workout & Hydration',
+          time: new Date(Date.now() + 3600000).toTimeString().slice(0, 5),
+          ringtone: 'arcade',
+          priority: 'High',
+          completed: false,
+          brainLock: true
+        },
+        {
+          id: 2,
+          title: 'Review Study Notes',
+          time: '21:30',
+          ringtone: 'sunrise',
+          priority: 'Medium',
+          completed: false,
+          brainLock: false
+        }
+      ]);
+
+      const [title, setTitle] = useState('');
+      const [time, setTime] = useState('');
+      const [ringtone, setRingtone] = useState('digital');
+      const [priority, setPriority] = useState('High');
+      const [brainLock, setBrainLock] = useState(true);
+      const [volume, setVolume] = useState(0.8);
+      const [previewId, setPreviewId] = useState(null);
+      const [activeAlarm, setActiveAlarm] = useState(null);
+      const [mathProblem, setMathProblem] = useState({ a: 12, b: 15, ans: '' });
+      const [currentTime, setCurrentTime] = useState(new Date());
+
+      // Check clock every second for matching alarms
+      useEffect(() => {
+        const timer = setInterval(() => {
+          const now = new Date();
+          setCurrentTime(now);
+          const currentHM = now.toTimeString().slice(0, 5);
+          if (now.getSeconds() === 0 && !activeAlarm) {
+            const due = tasks.find(t => !t.completed && t.time === currentHM);
+            if (due) triggerAlarm(due);
+          }
+        }, 1000);
+        return () => clearInterval(timer);
+      }, [tasks, activeAlarm, volume]);
+
+      const triggerAlarm = (task) => {
+        const a = Math.floor(Math.random() * 14) + 7;
+        const b = Math.floor(Math.random() * 12) + 5;
+        setMathProblem({ a, b, ans: '' });
+        setActiveAlarm(task);
+        sound.startLoop(task.ringtone, volume);
+      };
+
+      const dismissAlarm = () => {
+        if (activeAlarm.brainLock && parseInt(mathProblem.ans, 10) !== mathProblem.a + mathProblem.b) {
+          return;
+        }
+        sound.stop();
+        setTasks(prev => prev.map(t => t.id === activeAlarm.id ? { ...t, completed: true } : t));
+        setActiveAlarm(null);
+      };
+
+      const snoozeAlarm = (mins) => {
+        sound.stop();
+        const nextTime = new Date(Date.now() + mins * 60000).toTimeString().slice(0, 5);
+        setTasks(prev => prev.map(t => t.id === activeAlarm.id ? { ...t, time: nextTime } : t));
+        setActiveAlarm(null);
+      };
+
+      const previewRingtone = (id) => {
+        if (previewId === id) {
+          sound.stop();
+          setPreviewId(null);
+        } else {
+          setPreviewId(id);
+          sound.triggerPattern(id, volume);
+          setTimeout(() => setPreviewId(null), 1100);
+        }
+      };
+
+      const addTask = (e) => {
+        e.preventDefault();
+        if (!title.trim() || !time) return;
+        setTasks([
+          {
+            id: Date.now(),
+            title: title.trim(),
+            time,
+            ringtone,
+            priority,
+            completed: false,
+            brainLock
+          },
+          ...tasks
+        ]);
+        setTitle('');
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950/40">
+          {/* Top Navigation Bar */}
+          <header className="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur sticky top-0 z-30">
+            <div className="max-w-5xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-xl shadow-lg shadow-indigo-600/30">
+                  🔔
+                </div>
+                <div>
+                  <h1 className="font-bold text-lg tracking-tight text-white">PulseTask Studio</h1>
+                  <p className="text-xs text-indigo-300 font-medium">Made with ❤️ by Shailom</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="text-right hidden sm:block">
+                  <div className="text-sm font-mono font-semibold text-white">
+                    {currentTime.toLocaleTimeString()}
+                  </div>
+                  <div className="text-[11px] text-slate-400">Live Alarm Engine Active</div>
+                </div>
+                <button
+                  onClick={() => triggerAlarm({
+                    id: 999,
+                    title: 'Instant Demo Alarm Test',
+                    time: currentTime.toTimeString().slice(0, 5),
+                    ringtone,
+                    priority: 'High',
+                    brainLock
+                  })}
+                  className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs shadow-lg shadow-rose-600/30 transition"
+                >
+                  🚨 Test Alarm Now
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* Main Dashboard */}
+          <main className="max-w-5xl w-full mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left Column: Create Task + Task List */}
+            <div className="lg:col-span-7 space-y-6">
+              {/* New Task Card */}
+              <form onSubmit={addTask} className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <span>✨ Schedule Task & Custom Ringtone</span>
+                </h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    placeholder="What needs to be done?"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    required
+                    className="sm:col-span-2 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
+                  />
+                  <input
+                    type="time"
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    required
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Select Ringtone</label>
+                    <select
+                      value={ringtone}
+                      onChange={(e) => setRingtone(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
+                    >
+                      {RINGTONES.map(r => (
+                        <option key={r.id} value={r.id}>{r.icon} {r.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs text-slate-400 block mb-1">Priority Level</label>
+                    <select
+                      value={priority}
+                      onChange={(e) => setPriority(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white"
+                    >
+                      <option value="High">🔥 High Priority</option>
+                      <option value="Medium">⚡ Medium Priority</option>
+                      <option value="Low">🌱 Low Priority</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={brainLock}
+                      onChange={(e) => setBrainLock(e.target.checked)}
+                      className="rounded accent-indigo-500 w-4 h-4"
+                    />
+                    <span>🧠 Require Math Brain-Teaser to Stop Alarm</span>
+                  </label>
+
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition"
+                  >
+                    + Add Alarm Task
+                  </button>
+                </div>
+              </form>
+
+              {/* Active Tasks List */}
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-slate-400 uppercase tracking-wider">
+                  Your Scheduled Alarms ({tasks.length})
+                </h3>
+                {tasks.map(task => {
+                  const tone = RINGTONES.find(r => r.id === task.ringtone) || RINGTONES[0];
+                  return (
+                    <div
+                      key={task.id}
+                      className={`p-4 rounded-2xl border transition flex items-center justify-between gap-3 ${
+                        task.completed
+                          ? 'bg-slate-900/40 border-slate-800/50 opacity-60'
+                          : 'bg-slate-900/90 border-slate-800 hover:border-indigo-500/40'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={task.completed}
+                          onChange={() =>
+                            setTasks(tasks.map(t => t.id === task.id ? { ...t, completed: !t.completed } : t))
+                          }
+                          className="mt-1 w-4 h-4 accent-indigo-500 rounded cursor-pointer"
+                        />
+                        <div>
+                          <div className={`font-semibold text-sm ${task.completed ? 'line-through text-slate-500' : 'text-white'}`}>
+                            {task.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-400">
+                            <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300 font-mono font-semibold">
+                              ⏰ {task.time}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300">
+                              {tone.icon} {tone.name}
+                            </span>
+                            {task.brainLock && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300">
+                                🧠 Math Lock
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => triggerAlarm(task)}
+                          title="Ring Now"
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-indigo-600 text-xs text-slate-200 transition"
+                        >
+                          Ring
+                        </button>
+                        <button
+                          onClick={() => setTasks(tasks.filter(t => t.id !== task.id))}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-xs text-slate-300 transition"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Right Column: SoundVault Ringtone Studio */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-white">🎵 SoundVault Ringtone Deck</h2>
+                    <p className="text-xs text-slate-400">Tap any ringtone to preview live audio</p>
+                  </div>
+                  <div className="text-xs font-mono text-indigo-400">
+                    Vol: {Math.round(volume * 100)}%
+                  </div>
+                </div>
+
+                {/* Master Volume Slider */}
+                <input
+                  type="range"
+                  min="0.1"
+                  max="1"
+                  step="0.05"
+                  value={volume}
+                  onChange={(e) => setVolume(parseFloat(e.target.value))}
+                  className="w-full accent-indigo-500 cursor-pointer"
+                />
+
+                {/* 8 Ringtone Cards */}
+                <div className="space-y-2.5">
+                  {RINGTONES.map(tone => (
+                    <div
+                      key={tone.id}
+                      onClick={() => {
+                        setRingtone(tone.id);
+                        previewRingtone(tone.id);
+                      }}
+                      className={`p-3 rounded-xl border cursor-pointer transition flex items-center justify-between ${
+                        ringtone === tone.id
+                          ? 'bg-indigo-600/15 border-indigo-500 text-white'
+                          : 'bg-slate-950/70 border-slate-800/80 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="text-xl">{tone.icon}</span>
+                        <div>
+                          <div className="text-xs font-semibold text-white">{tone.name}</div>
+                          <div className="text-[11px] text-slate-400">{tone.desc}</div>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] font-medium text-indigo-300">
+                        {previewId === tone.id ? '🔊 Playing' : '▶ Play'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </main>
+
+          {/* Active Full-Screen Alarm Modal */}
+          {activeAlarm && (
+            <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+              <div className="max-w-md w-full p-6 rounded-3xl bg-slate-900 border-2 border-rose-500 shadow-2xl text-center space-y-5 animate-pulse">
+                <div className="text-5xl">⏰</div>
+                <div>
+                  <span className="px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 text-xs font-bold uppercase tracking-widest">
+                    Alarm Ringing
+                  </span>
+                  <h2 className="text-2xl font-extrabold text-white mt-2">{activeAlarm.title}</h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Scheduled for {activeAlarm.time}
+                  </p>
+                </div>
+
+                {activeAlarm.brainLock && (
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div className="text-xs text-amber-300 font-semibold">
+                      🧠 Solve to Unlock Dismiss Button:
+                    </div>
+                    <div className="text-xl font-mono font-bold text-white">
+                      {mathProblem.a} + {mathProblem.b} = ?
+                    </div>
+                    <input
+                      type="number"
+                      placeholder="Enter answer"
+                      value={mathProblem.ans}
+                      onChange={(e) => setMathProblem({ ...mathProblem, ans: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-center text-lg font-bold text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    onClick={() => snoozeAlarm(5)}
+                    className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+                  >
+                    💤 +5m
+                  </button>
+                  <button
+                    onClick={() => snoozeAlarm(10)}
+                    className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+                  >
+                    💤 +10m
+                  </button>
+                  <button
+                    onClick={() => snoozeAlarm(15)}
+                    className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+                  >
+                    💤 +15m
+                  </button>
+                </div>
+
+                <button
+                  onClick={dismissAlarm}
+                  disabled={activeAlarm.brainLock && parseInt(mathProblem.ans, 10) !== mathProblem.a + mathProblem.b}
+                  className="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-sm shadow-lg transition"
+                >
+                  ✅ Dismiss Alarm
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Footer with Required Credit */}
+          <footer className="border-t border-slate-900 py-5 text-center text-xs text-slate-400">
+            <span className="font-semibold text-slate-200">PulseTask Studio</span> • Made with ❤️ by Shailom
+          </footer>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
